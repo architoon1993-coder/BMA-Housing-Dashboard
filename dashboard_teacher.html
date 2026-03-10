@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard ความต้องการที่อยู่อาศัย ข้าราชการครู กทม.</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+        /* ปรับแผนที่ให้ยาวขึ้นเพราะการ์ดด้านบนเล็กลง */
+        #map { height: calc(100vh - 210px); min-height: 500px; z-index: 10; border-radius: 0.5rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .leaflet-tooltip-custom {
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-family: 'Prompt', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            color: #1e293b;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .school-tooltip-custom {
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 3px 6px;
+            font-family: 'Prompt', sans-serif;
+            font-size: 11px;
+            color: #334155;
+            white-space: nowrap;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+        .legend {
+            line-height: 20px;
+            color: #333;
+            background: rgba(255,255,255,0.9);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            font-family: 'Prompt', sans-serif;
+            font-size: 12px;
+        }
+        .legend i {
+            width: 16px;
+            height: 16px;
+            float: left;
+            margin-right: 8px;
+            opacity: 0.8;
+            border-radius: 50%;
+        }
+        .demand-badge {
+            background-color: #ef4444;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 9999px;
+            font-size: 12px;
+            margin-left: 4px;
+        }
+        
+        .district-label-light {
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: #64748b; 
+            font-family: 'Prompt', sans-serif;
+            font-size: 12px;
+            font-weight: 400;
+            text-shadow: 1px 1px 0 rgba(255,255,255,0.8), -1px -1px 0 rgba(255,255,255,0.8), 1px -1px 0 rgba(255,255,255,0.8), -1px 1px 0 rgba(255,255,255,0.8);
+        }
+        .district-label-light::before {
+            display: none; 
+        }
+        
+        /* Custom Checkbox */
+        input:checked ~ .toggle-bg { background-color: #005a32; }
+        input:checked ~ .toggle-dot { transform: translateX(100%); }
+
+        /* Icon สำหรับ LPN Project */
+        .lpn-icon {
+            background-color: #1e3a8a;
+            color: white;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+
+        /* ปรับแต่ง Scrollbar สำหรับหน้าต่างสรุปข้อมูล */
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f8fafc; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-[#005a32] text-white shadow-md p-3 flex justify-between items-center z-20">
+        <div class="flex items-center gap-4">
+            <i class="fa-solid fa-house-user text-3xl ml-2"></i>
+            <div>
+                <h1 class="text-xl font-bold">BMA Teacher Housing Demand Dashboard</h1>
+                <p class="text-sm text-green-100 font-light">ฐานข้อมูลความต้องการที่อยู่อาศัย ข้าราชการครู กทม.</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <button id="openTableBtn" class="flex items-center gap-2 text-[#005a32] bg-white hover:bg-gray-100 border border-transparent px-3 py-2 rounded-lg transition text-sm font-medium shadow-sm">
+                <i class="fa-solid fa-table"></i> ดูข้อมูลแบบตาราง
+            </button>
+            <div class="flex items-center gap-2 text-sm bg-[#004727] px-4 py-2 rounded-lg border border-[#007340] hover:bg-[#00381e] transition shadow-sm">
+                <label for="csvFileInput" class="cursor-pointer flex items-center gap-2 text-white">
+                    <i class="fa-solid fa-file-csv"></i> อัปโหลดไฟล์ ครู กทม.
+                </label>
+                <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+            </div>
+            <!-- ปุ่มอัปโหลดไฟล์ LPN เผื่อต้องการอัปเดต -->
+            <div class="flex items-center gap-2 text-sm bg-[#1e3a8a] px-4 py-2 rounded-lg border border-blue-800 hover:bg-blue-900 transition shadow-sm">
+                <label for="lpnFileInput" class="cursor-pointer flex items-center gap-2 text-white">
+                    <i class="fa-solid fa-building"></i> อัปโหลดไฟล์ LPN
+                </label>
+                <input type="file" id="lpnFileInput" accept=".csv" class="hidden">
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- Sidebar Filters -->
+        <aside class="w-80 bg-white shadow-lg z-20 overflow-y-auto flex flex-col">
+            <div class="p-5 border-b border-gray-100">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-filter text-[#005a32]"></i> ตัวกรองข้อมูล
+                </h2>
+                
+                <div class="space-y-4">
+                    <!-- Search Filter -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-600 mb-1">ค้นหา (ชื่อโรงเรียน/รหัส/เขต)</label>
+                        <div class="relative">
+                            <input type="text" id="searchInput" placeholder="พิมพ์คำค้นหา..." class="w-full border border-gray-300 rounded-lg p-2.5 pl-9 text-sm focus:ring-2 focus:ring-[#005a32] focus:border-[#005a32] outline-none transition">
+                            <i class="fa-solid fa-search absolute left-3 top-3.5 text-gray-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- Zone Filter -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-600 mb-1">กลุ่มเขต (Zone)</label>
+                        <select id="zoneFilter" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-[#005a32] focus:border-[#005a32] outline-none transition">
+                            <option value="all">ทั้งหมด</option>
+                        </select>
+                    </div>
+
+                    <!-- District Filter -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-600 mb-1">เขต (District)</label>
+                        <select id="districtFilter" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-[#005a32] focus:border-[#005a32] outline-none transition">
+                            <option value="all">ทั้งหมด</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 flex-1">
+                <h2 class="text-lg font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-layer-group text-[#005a32]"></i> ชั้นข้อมูล (Layers)
+                </h2>
+                
+                <div class="space-y-3">
+                    <!-- Toggle LPN -->
+                    <label class="flex items-center cursor-pointer pb-2 border-b border-gray-100">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleLPN" class="sr-only" checked>
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg" style="background-color: input:checked ? '#1e3a8a' : ''"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-blue-800 flex items-center gap-2">
+                            <i class="fa-solid fa-building text-[#1e3a8a]"></i> โครงการที่อยู่อาศัย LPN
+                        </div>
+                    </label>
+
+                    <!-- Toggle Heatmap -->
+                    <label class="flex items-center cursor-pointer mt-2">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleHeatmap" class="sr-only" checked>
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-gray-700 flex items-center gap-2">
+                            <i class="fa-solid fa-fire text-orange-500"></i> ความหนาแน่นรวมแต่ละเขต
+                        </div>
+                    </label>
+
+                    <!-- Toggle Boundary -->
+                    <label class="flex items-center cursor-pointer">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleBoundary" class="sr-only" checked>
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-gray-700 flex items-center gap-2">
+                            <i class="fa-solid fa-map text-slate-500"></i> ขอบเขตการปกครอง (เขต)
+                        </div>
+                    </label>
+
+                    <!-- Toggle Markers -->
+                    <label class="flex items-center cursor-pointer">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleMarkers" class="sr-only" checked>
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-gray-700 flex items-center gap-2">
+                            <i class="fa-solid fa-school text-emerald-600"></i> ตำแหน่งโรงเรียน
+                        </div>
+                    </label>
+
+                    <!-- Toggle School Labels -->
+                    <label class="flex items-center cursor-pointer">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleSchoolLabels" class="sr-only">
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-gray-700 flex items-center gap-2">
+                            <i class="fa-solid fa-font text-purple-500"></i> ป้ายชื่อโรงเรียนและจำนวน
+                        </div>
+                    </label>
+
+                    <!-- Toggle Labels -->
+                    <label class="flex items-center cursor-pointer">
+                        <div class="relative">
+                            <input type="checkbox" id="toggleLabels" class="sr-only" checked>
+                            <div class="block bg-gray-200 w-10 h-6 rounded-full transition toggle-bg"></div>
+                            <div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition toggle-dot"></div>
+                        </div>
+                        <div class="ml-3 text-sm font-medium text-gray-700 flex items-center gap-2">
+                            <i class="fa-solid fa-tags text-[#005a32]"></i> ป้ายสรุปชื่อเขตและยอดรวม
+                        </div>
+                    </label>
+                </div>
+                
+                <div class="mt-4 bg-green-50 p-3 rounded-lg border border-green-200">
+                    <h3 class="text-sm font-semibold text-[#005a32] mb-1">คำแนะนำ</h3>
+                    <p class="text-[11px] text-green-700 leading-relaxed">
+                        สีของ Heatmap จะเข้มขึ้นตามจำนวนความต้องการที่อยู่อาศัยที่รวมกันในแต่ละพื้นที่ สามารถคลิกที่จุดโรงเรียนหรือจุดโครงการเพื่อดูรายละเอียดได้
+                    </p>
+                </div>
+            </div>
+
+            <!-- Credit Section -->
+            <div class="p-3 border-t border-gray-200 bg-gray-50 text-center">
+                <p class="text-[10px] text-gray-500 mb-1">จัดทำโดย</p>
+                <p class="text-xs font-bold text-[#005a32]">สำนักงานพัฒนาที่อยู่อาศัย</p>
+                <p class="text-[10px] text-gray-600">(Housing Development Office)</p>
+            </div>
+        </aside>
+
+        <!-- Main Dashboard Area -->
+        <main class="flex-1 flex flex-col p-4 overflow-y-auto bg-gray-100">
+            
+            <!-- Summary Cards 3 รูปแบบใหม่ -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                
+                <!-- Card 1: ความต้องการรวม -->
+                <div class="bg-white rounded-2xl shadow-[0_2px_10px_rgba(0,0,0,0.05)] p-5 flex items-center relative overflow-hidden border border-gray-100">
+                    <!-- แถบสีซ้ายสุด -->
+                    <div class="absolute left-0 top-0 bottom-0 w-2 bg-[#005a32]"></div>
+                    <!-- ไอคอนวงกลม -->
+                    <div class="w-14 h-14 rounded-full bg-[#e6f2ec] text-[#005a32] flex items-center justify-center mr-4 shrink-0 ml-2">
+                        <i class="fa-solid fa-users text-2xl"></i>
+                    </div>
+                    <!-- ข้อมูล -->
+                    <div>
+                        <p class="text-[14px] text-gray-500 font-medium mb-1">ความต้องการรวม (คน)</p>
+                        <p class="text-3xl font-bold text-[#0f172a] leading-tight"><span id="cardTotalDemand">0</span></p>
+                    </div>
+                </div>
+
+                <!-- Card 2: จำนวนโรงเรียน -->
+                <div class="bg-white rounded-2xl shadow-[0_2px_10px_rgba(0,0,0,0.05)] p-5 flex items-center relative overflow-hidden border border-gray-100">
+                    <div class="absolute left-0 top-0 bottom-0 w-2 bg-[#10b981]"></div>
+                    <div class="w-14 h-14 rounded-full bg-[#d1fae5] text-[#10b981] flex items-center justify-center mr-4 shrink-0 ml-2">
+                        <i class="fa-solid fa-school text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-[14px] text-gray-500 font-medium mb-1">จำนวนโรงเรียน (แห่ง)</p>
+                        <p class="text-3xl font-bold text-[#0f172a] leading-tight"><span id="cardTotalSchools">0</span></p>
+                    </div>
+                </div>
+
+                <!-- Card 3: เขตที่ต้องการสูงสุด -->
+                <div class="bg-white rounded-2xl shadow-[0_2px_10px_rgba(0,0,0,0.05)] p-5 flex items-center relative overflow-hidden border border-gray-100">
+                    <div class="absolute left-0 top-0 bottom-0 w-2 bg-[#f97316]"></div>
+                    <div class="w-14 h-14 rounded-full bg-[#ffedd5] text-[#f97316] flex items-center justify-center mr-4 shrink-0 ml-2">
+                        <i class="fa-solid fa-chart-line text-2xl"></i>
+                    </div>
+                    <div>
+                        <p class="text-[14px] text-gray-500 font-medium mb-1">เขตที่ต้องการสูงสุด</p>
+                        <!-- ค่าที่ได้จะเป็นรูปแบบ ชื่อเขต (ตัวเลข) -->
+                        <p class="text-2xl font-bold text-[#0f172a] leading-tight" id="cardTopDistrict">-</p>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Map Container -->
+            <div id="map" class="flex-1 w-full bg-white relative rounded-xl border border-gray-200"></div>
+            
+        </main>
+    </div>
+
+    <!-- Table Modal -->
+    <div id="tableModal" class="fixed inset-0 bg-black bg-opacity-60 z-[9999] hidden flex justify-center items-center backdrop-blur-sm">
+        <div class="bg-white w-11/12 md:w-4/5 h-5/6 rounded-xl shadow-2xl flex flex-col overflow-hidden transform transition-all">
+            <div class="p-4 bg-[#005a32] text-white flex justify-between items-center shadow-md z-10">
+                <h2 class="text-lg font-bold"><i class="fa-solid fa-table"></i> ข้อมูลความต้องการที่พักอาศัย (รายโรงเรียน)</h2>
+                <button id="closeTableBtn" class="hover:text-green-200 transition bg-white/10 rounded-full w-8 h-8 flex items-center justify-center"><i class="fa-solid fa-times"></i></button>
+            </div>
+            <div class="flex-1 overflow-auto bg-gray-50 p-4">
+                <div class="bg-white rounded-lg shadow border border-gray-200 overflow-hidden">
+                    <table class="w-full text-sm text-left text-gray-600">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-100 sticky top-0 shadow-sm">
+                            <tr>
+                                <th class="px-5 py-4">กลุ่มเขต</th>
+                                <th class="px-5 py-4">เขต</th>
+                                <th class="px-5 py-4">รหัสโรงเรียน</th>
+                                <th class="px-5 py-4">ชื่อโรงเรียน</th>
+                                <th class="px-5 py-4 text-center">ความต้องการ (คน)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody" class="divide-y divide-gray-200">
+                            <!-- จะถูกเติมด้วย Javascript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <script>
+        // --- 1. Data Mapping & Variables ---
+        const districtZoneMap = {
+            "พระนคร": "กรุงเทพกลาง", "ดุสิต": "กรุงเทพกลาง", "ป้อมปราบศัตรูพ่าย": "กรุงเทพกลาง", "สัมพันธวงศ์": "กรุงเทพกลาง", "ดินแดง": "กรุงเทพกลาง", "ห้วยขวาง": "กรุงเทพกลาง", "พญาไท": "กรุงเทพกลาง", "ราชเทวี": "กรุงเทพกลาง", "วังทองหลาง": "กรุงเทพกลาง",
+            "ปทุมวัน": "กรุงเทพใต้", "บางรัก": "กรุงเทพใต้", "สาทร": "กรุงเทพใต้", "บางคอแหลม": "กรุงเทพใต้", "ยานนาวา": "กรุงเทพใต้", "คลองเตย": "กรุงเทพใต้", "วัฒนา": "กรุงเทพใต้", "พระโขนง": "กรุงเทพใต้", "สวนหลวง": "กรุงเทพใต้", "บางนา": "กรุงเทพใต้",
+            "จตุจักร": "กรุงเทพเหนือ", "บางซื่อ": "กรุงเทพเหนือ", "ลาดพร้าว": "กรุงเทพเหนือ", "หลักสี่": "กรุงเทพเหนือ", "ดอนเมือง": "กรุงเทพเหนือ", "สายไหม": "กรุงเทพเหนือ", "บางเขน": "กรุงเทพเหนือ",
+            "บางกะปิ": "กรุงเทพตะวันออก", "สะพานสูง": "กรุงเทพตะวันออก", "บึงกุ่ม": "กรุงเทพตะวันออก", "คันนายาว": "กรุงเทพตะวันออก", "ลาดกระบัง": "กรุงเทพตะวันออก", "มีนบุรี": "กรุงเทพตะวันออก", "หนองจอก": "กรุงเทพตะวันออก", "คลองสามวา": "กรุงเทพตะวันออก", "ประเวศ": "กรุงเทพตะวันออก",
+            "ธนบุรี": "กรุงธนเหนือ", "คลองสาน": "กรุงธนเหนือ", "จอมทอง": "กรุงธนเหนือ", "บางกอกใหญ่": "กรุงธนเหนือ", "บางกอกน้อย": "กรุงธนเหนือ", "บางพลัด": "กรุงธนเหนือ", "ตลิ่งชัน": "กรุงธนเหนือ", "ทวีวัฒนา": "กรุงธนเหนือ",
+            "ภาษีเจริญ": "กรุงธนใต้", "บางแค": "กรุงธนใต้", "หนองแขม": "กรุงธนใต้", "บางขุนเทียน": "กรุงธนใต้", "บางบอน": "กรุงธนใต้", "ราษฎร์บูรณะ": "กรุงธนใต้", "ทุ่งครุ": "กรุงธนใต้"
+        };
+
+        const districtCoords = {
+            "พระนคร": [13.7645, 100.4992], "ดุสิต": [13.7766, 100.5231], "หนองจอก": [13.8555, 100.8625],
+            "บางรัก": [13.7308, 100.5236], "บางเขน": [13.8735, 100.5963], "บางกะปิ": [13.7658, 100.6478],
+            "ปทุมวัน": [13.7408, 100.5300], "ป้อมปราบศัตรูพ่าย": [13.7580, 100.5130], "พระโขนง": [13.7022, 100.6016],
+            "มีนบุรี": [13.8138, 100.7480], "ลาดกระบัง": [13.7223, 100.7827], "ยานนาวา": [13.6969, 100.5430],
+            "สัมพันธวงศ์": [13.7314, 100.5140], "พญาไท": [13.7800, 100.5427], "ธนบุรี": [13.7250, 100.4858],
+            "บางกอกใหญ่": [13.7228, 100.4763], "ห้วยขวาง": [13.7773, 100.5795], "คลองสาน": [13.7303, 100.5086],
+            "ตลิ่งชัน": [13.7763, 100.4566], "บางกอกน้อย": [13.7618, 100.4766], "บางขุนเทียน": [13.5824, 100.4227],
+            "ภาษีเจริญ": [13.7144, 100.4356], "หนองแขม": [13.7046, 100.3446], "ราษฎร์บูรณะ": [13.6822, 100.5056],
+            "บางพลัด": [13.7936, 100.4933], "ดินแดง": [13.7698, 100.5630], "บึงกุ่ม": [13.7853, 100.6690],
+            "สาทร": [13.7086, 100.5264], "บางซื่อ": [13.8234, 100.5250], "จตุจักร": [13.8286, 100.5599],
+            "บางคอแหลม": [13.6933, 100.5020], "ประเวศ": [13.7169, 100.6743], "คลองเตย": [13.7082, 100.5833],
+            "สวนหลวง": [13.7340, 100.6358], "จอมทอง": [13.6772, 100.4646], "ดอนเมือง": [13.9136, 100.5897],
+            "ราชเทวี": [13.7588, 100.5344], "ลาดพร้าว": [13.8050, 100.6066], "วัฒนา": [13.7422, 100.5858],
+            "บางแค": [13.6962, 100.4039], "หลักสี่": [13.8875, 100.5786], "สายไหม": [13.9192, 100.6458],
+            "คันนายาว": [13.8272, 100.6743], "สะพานสูง": [13.7706, 100.6847], "วังทองหลาง": [13.7972, 100.6083],
+            "คลองสามวา": [13.8597, 100.7042], "บางนา": [13.6801, 100.6083], "ทวีวัฒนา": [13.7878, 100.3636],
+            "ทุ่งครุ": [13.6472, 100.4958], "บางบอน": [13.6592, 100.3991]
+        };
+
+        let rawData = [];
+        let filteredDataGlob = [];
+        let lpnData = []; // เก็บข้อมูล LPN
+        let map;
+        let heatLayer = null;
+        
+        // เปลี่ยน L.layerGroup() เป็น L.featureGroup() เพื่อให้สามารถใช้งานฟังก์ชัน getBounds() ได้
+        let markersLayer = L.featureGroup();
+        let labelsLayer = L.featureGroup();
+        let schoolLabelsLayer = L.featureGroup();
+        let districtBoundaryLayer = L.featureGroup();
+        let lpnLayer = L.featureGroup(); 
+        let legendControl;
+        
+        // --- 2. Initialize Map ---
+        function initMap() {
+            map = L.map('map').setView([13.7563, 100.5018], 11);
+            
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            // เพิ่มมาตรวัดระยะทาง (Scale Bar) ด้านล่าง
+            L.control.scale({ 
+                metric: true, 
+                imperial: false, 
+                position: 'bottomleft' 
+            }).addTo(map);
+
+            map.addLayer(districtBoundaryLayer);
+            map.addLayer(markersLayer);
+            map.addLayer(labelsLayer);
+            map.addLayer(lpnLayer);
+
+            // โหลดเส้นขอบเขต
+            fetch('https://raw.githubusercontent.com/GISTDAsphere/sphere-portal-tutorial/main/bangkok.geojson')
+                .then(response => response.json())
+                .then(data => {
+                    L.geoJSON(data, {
+                        style: { color: "#64748b", weight: 1.2, opacity: 0.7, fillOpacity: 0, dashArray: '4, 4' },
+                        interactive: false,
+                        onEachFeature: function(feature, layer) {
+                            const dName = feature.properties.dname || feature.properties.name || feature.properties.shape_Name || '';
+                            if (dName) {
+                                layer.bindTooltip(dName, { permanent: true, direction: 'center', className: 'district-label-light', interactive: false });
+                            }
+                        }
+                    }).addTo(districtBoundaryLayer);
+                })
+                .catch(err => console.log("โหลดเส้นขอบเขตพื้นที่ล้มเหลว:", err));
+        }
+
+        // --- 3. Load Data ---
+        function loadDefaultData() {
+            const csvText = `id_sch,name,housing_demand,address,dcode,dname,type,tel,fax,url,num_stu,room,teacher,lat,lng
+3110010111,โรงเรียนวัดใหม่อมตรส,,132 ซอยอมตรส ถนนสามเสน,1001,พระนคร,ขนาดเล็ก,-,-,-,25,8,10,13.78115363,100.4792294
+3110013301,โรงเรียนวัดหนองจอก,19,18 หมู่ 2 ถ.เลียบวารี,1003,หนองจอก,ขนาดใหญ่,-,-,-,1908,54,94,13.85712466,100.8603072
+3110023708,โรงเรียนมัธยมนาคนาวาอุปถัมภ์,15,96/1 ซอยพัฒนาการ 26,1034,สวนหลวง,ขนาดใหญ่,-,-,-,1009,25,54,13.73152041,100.6130275
+3110011516,โรงเรียนมัธยมสุวิทย์เสรีอนุสรณ์,43,401/2 ซอย อ่อนนุุช 70/1,1032,ประเวศ,ขนาดใหญ่,-,-,-,1717,43,75,13.70920385,100.6620408
+3110023709,โรงเรียนมัธยมบ้านบางกะปิ,50,ซอย รามคำแหง 68,1006,บางกะปิ,ขนาดใหญ่,-,-,-,2000,50,80,13.7658,100.6478
+3110023713,โรงเรียนพระยามนธาตุราขศรีพิจิตร์,53,บางบอน,1050,บางบอน,ขนาดใหญ่,-,-,-,2500,60,100,13.6592,100.3991
+3110023714,โรงเรียนวัดบางบอน,8,บางบอน,1050,บางบอน,ขนาดกลาง,-,-,-,800,30,40,13.6492,100.3891`;
+            
+            const lpnCsvText = `WKT,ชื่อ,คำอธิบาย
+"POINT (100.5327927 13.6967363)",ลุมพินี เพลส รัชดา-สาธุ,
+"POINT (100.5716105 13.7581716)",ลุมพินีเพลส พระราม9 อาคารซี,
+"POINT (100.5555536 13.7500646)",ลุมพินี สวีท เพชรบุรี-มักกะสัน,
+"POINT (100.5464742 13.7631804)",ลุมพินี สวีท ดินแดง - ราชปรารภ,
+"POINT (100.4799598 13.7748766)",เพลส 168 ปิ่นเกล้า,
+"POINT (100.4700834 13.7103182)",เพลส 168 วุฒากาศ,
+"POINT (100.4374908 13.6809535)",ลุมพินี คอนโดทาวน์ เอกชัย 48,
+"POINT (100.4910765 13.7830275)",ลุมพินี ซีเล็คเต็ด จรัญ 65 - สิรินธร สเตชั่น`;
+
+            processTeacherCSV(csvText);
+            processLPNCSV(lpnCsvText);
+        }
+
+        // --- 4. CSV Processors ---
+        document.getElementById('csvFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) { processTeacherCSV(event.target.result); };
+            reader.readAsText(file, 'UTF-8');
+        });
+
+        document.getElementById('lpnFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) { processLPNCSV(event.target.result); };
+            reader.readAsText(file, 'UTF-8');
+        });
+
+        function processTeacherCSV(csvText) {
+            Papa.parse(csvText, {
+                header: true, skipEmptyLines: true,
+                complete: function(results) {
+                    rawData = results.data.map(row => {
+                        const districtName = row.dname ? row.dname.trim() : '';
+                        const demand = parseInt(row.housing_demand) || 0;
+                        const lat = parseFloat(row.lat);
+                        const lng = parseFloat(row.lng);
+                        return {
+                            id_sch: row.id_sch || '-',
+                            school_name: row.name || row.school_name || '-',
+                            district: districtName || row.district || '',
+                            zone: districtZoneMap[districtName] || row.zone || 'ไม่ระบุกลุ่มเขต',
+                            housing_demand: demand,
+                            lat: isNaN(lat) ? null : lat,
+                            lng: isNaN(lng) ? null : lng
+                        };
+                    }).filter(row => row.district && row.school_name !== '-');
+                    
+                    updateFilters();
+                    renderDashboard();
+                }
+            });
+        }
+
+        function processLPNCSV(csvText) {
+            Papa.parse(csvText, {
+                header: true, skipEmptyLines: true,
+                complete: function(results) {
+                    lpnData = results.data.map(row => {
+                        let lat = null, lng = null;
+                        if(row.WKT && row.WKT.includes('POINT')) {
+                            const match = row.WKT.match(/POINT\s*\(\s*([\d.-]+)\s+([\d.-]+)\s*\)/);
+                            if(match) {
+                                lng = parseFloat(match[1]);
+                                lat = parseFloat(match[2]);
+                            }
+                        }
+                        return { name: row['ชื่อ'] || row.name || 'โครงการ LPN', lat, lng };
+                    }).filter(r => r.lat !== null && r.lng !== null);
+                    
+                    renderLPNMap();
+                }
+            });
+        }
+
+        // --- 5. Filtering ---
+        function updateFilters() {
+            const zoneSet = new Set();
+            rawData.forEach(d => { if(d.zone) zoneSet.add(d.zone); });
+            
+            const zoneSelect = document.getElementById('zoneFilter');
+            zoneSelect.innerHTML = '<option value="all">ทั้งหมด</option>';
+            Array.from(zoneSet).sort().forEach(zone => { zoneSelect.innerHTML += `<option value="${zone}">${zone}</option>`; });
+            updateDistrictFilter();
+        }
+
+        function updateDistrictFilter() {
+            const selectedZone = document.getElementById('zoneFilter').value;
+            const districtSet = new Set();
+            rawData.forEach(d => {
+                if (selectedZone === 'all' || d.zone === selectedZone) { if(d.district) districtSet.add(d.district); }
+            });
+
+            const districtSelect = document.getElementById('districtFilter');
+            districtSelect.innerHTML = '<option value="all">ทั้งหมด</option>';
+            Array.from(districtSet).sort().forEach(district => { districtSelect.innerHTML += `<option value="${district}">${district}</option>`; });
+        }
+
+        document.getElementById('zoneFilter').addEventListener('change', () => { updateDistrictFilter(); renderDashboard(); });
+        document.getElementById('districtFilter').addEventListener('change', renderDashboard);
+        // เพิ่ม Event Listener สำหรับช่องค้นหา
+        document.getElementById('searchInput').addEventListener('input', renderDashboard);
+
+        // --- 6. Render Logic ---
+        function renderDashboard() {
+            const selectedZone = document.getElementById('zoneFilter').value;
+            const selectedDistrict = document.getElementById('districtFilter').value;
+            const searchText = document.getElementById('searchInput').value.toLowerCase().trim();
+
+            filteredDataGlob = rawData.filter(d => {
+                const matchZone = (selectedZone === 'all' || d.zone === selectedZone);
+                const matchDistrict = (selectedDistrict === 'all' || d.district === selectedDistrict);
+                
+                // เช็คเงื่อนไขการค้นหา (ตรวจสอบกับ ชื่อโรงเรียน, รหัสโรงเรียน, ชื่อเขต)
+                const matchSearch = (searchText === '' || 
+                                     d.school_name.toLowerCase().includes(searchText) || 
+                                     d.id_sch.toLowerCase().includes(searchText) ||
+                                     d.district.toLowerCase().includes(searchText));
+                
+                return matchZone && matchDistrict && matchSearch;
+            });
+
+            let totalDemand = 0;
+            const districtDemand = {};
+            filteredDataGlob.forEach(d => {
+                totalDemand += d.housing_demand;
+                districtDemand[d.district] = (districtDemand[d.district] || 0) + d.housing_demand;
+            });
+
+            document.getElementById('cardTotalDemand').innerText = totalDemand.toLocaleString();
+            document.getElementById('cardTotalSchools').innerText = filteredDataGlob.length.toLocaleString();
+
+            renderDistrictSummary(districtDemand);
+            renderMap(filteredDataGlob, districtDemand);
+            renderTable();
+        }
+
+        function renderDistrictSummary(districtDemandMap) {
+            let demandArr = Object.entries(districtDemandMap)
+                                  .filter(([dist, val]) => val > 0)
+                                  .map(([dist, val]) => ({district: dist, demand: val}));
+            demandArr.sort((a, b) => b.demand - a.demand); 
+            
+            const districtValueText = document.getElementById('cardTopDistrict');
+            
+            if (demandArr.length === 0) {
+                districtValueText.innerHTML = '<span class="text-gray-400 text-lg font-normal">ไม่มีข้อมูล</span>';
+                return;
+            }
+
+            const topDistrict = demandArr[0];
+            districtValueText.innerHTML = `${topDistrict.district} <span class="text-xl">(${topDistrict.demand})</span>`;
+        }
+
+        function getDemandColor(demand, maxDemand) {
+            if (demand <= 0) return "#94a3b8";
+            if (maxDemand < 3) return "#10b981";
+
+            const high = Math.floor(maxDemand * 0.66);
+            const med = Math.floor(maxDemand * 0.33);
+
+            if (demand >= high) return "red";
+            if (demand >= med) return "orange";
+            return "#10b981";
+        }
+
+        function renderMap(filteredData, districtDemandMap) {
+            markersLayer.clearLayers();
+            labelsLayer.clearLayers();
+            schoolLabelsLayer.clearLayers();
+            
+            // ลบ Heatmap อันเก่าออกให้หมดเพื่อกันการซ้อนทับหรือ error เมื่อไม่มีข้อมูล
+            if (heatLayer) {
+                map.removeLayer(heatLayer);
+                heatLayer = null; 
+            }
+
+            const heatPoints = [];
+            let maxSchoolDemand = 0;
+
+            filteredData.forEach(row => {
+                if (row.housing_demand > maxSchoolDemand) maxSchoolDemand = row.housing_demand;
+            });
+
+            for (const [district, demand] of Object.entries(districtDemandMap)) {
+                const coords = districtCoords[district];
+                if (coords && demand > 0) heatPoints.push([coords[0], coords[1], demand]);
+            }
+
+            filteredData.forEach(row => {
+                let schoolLat = row.lat;
+                let schoolLng = row.lng;
+                
+                if (schoolLat === null || schoolLng === null) {
+                    const baseCoords = districtCoords[row.district];
+                    if (!baseCoords) return;
+                    schoolLat = baseCoords[0] + (Math.random() - 0.5) * 0.03;
+                    schoolLng = baseCoords[1] + (Math.random() - 0.5) * 0.03;
+                }
+
+                const schoolColor = getDemandColor(row.housing_demand, maxSchoolDemand);
+
+                const marker = L.circleMarker([schoolLat, schoolLng], {
+                    radius: row.housing_demand > 0 ? 6 + (row.housing_demand / 5) : 5,
+                    fillColor: schoolColor,
+                    color: "#ffffff", weight: 1.5, opacity: 1, fillOpacity: 0.9
+                });
+
+                marker.bindPopup(`
+                    <div class="p-2 font-prompt min-w-[200px]">
+                        <h3 class="font-bold text-[#005a32] border-b pb-1 mb-2 leading-tight">${row.school_name}</h3>
+                        <div class="text-sm space-y-1">
+                            <p><b class="text-gray-600">รหัส:</b> ${row.id_sch}</p>
+                            <p><b class="text-gray-600">เขต:</b> ${row.district}</p>
+                            <div class="mt-2 p-1.5 bg-red-50 rounded border border-red-100 flex justify-between items-center">
+                                <b>ความต้องการ:</b> <span class="text-red-600 font-bold text-base">${row.housing_demand} <span class="text-xs font-normal">คน</span></span>
+                            </div>
+                        </div>
+                    </div>
+                `);
+                markersLayer.addLayer(marker);
+
+                if (row.housing_demand > 0) {
+                    const schoolLabelIcon = L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div class="school-tooltip-custom">${row.school_name} <span class="text-red-500 font-bold ml-1">${row.housing_demand}</span></div>`,
+                        iconSize: null, iconAnchor: [-10, 10]
+                    });
+                    const schoolLabelMarker = L.marker([schoolLat, schoolLng], { icon: schoolLabelIcon, interactive: false });
+                    schoolLabelsLayer.addLayer(schoolLabelMarker);
+                }
+            });
+
+            for (const [district, demand] of Object.entries(districtDemandMap)) {
+                if (demand === 0) continue;
+                const coords = districtCoords[district];
+                if (coords) {
+                    const labelIcon = L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div class="leaflet-tooltip-custom shadow-md border-b-2 border-red-400">${district} <span class="demand-badge">${demand}</span></div>`,
+                        iconSize: [100, 40], iconAnchor: [50, 20]
+                    });
+                    const labelMarker = L.marker(coords, { icon: labelIcon, interactive: false });
+                    labelsLayer.addLayer(labelMarker);
+                }
+            }
+
+            // สร้าง Heatmap เฉพาะเมื่อมีจุดข้อมูลเท่านั้น (ป้องกันบั๊ก IndexSizeError Canvas กว้าง=0)
+            if (heatPoints.length > 0) {
+                map.invalidateSize(); // ทำให้แน่ใจว่าคอนเทนเนอร์แผนที่มีขนาดพร้อมวาด
+                heatLayer = L.heatLayer(heatPoints, {
+                    radius: 65, blur: 45, maxZoom: 12, max: Math.max(...Object.values(districtDemandMap), 1),
+                    gradient: {0.3: 'blue', 0.6: 'lime', 0.8: 'yellow', 1.0: 'red'}
+                });
+            }
+
+            updateLegend(maxSchoolDemand);
+            applyLayerToggles();
+
+            // ใช้ getBounds() เพื่อซูมให้พอดีหน้าจอ
+            if (markersLayer.getLayers().length > 0) {
+                setTimeout(() => {
+                    map.invalidateSize();
+                    map.fitBounds(markersLayer.getBounds(), { padding: [50, 50], maxZoom: 14 });
+                }, 100);
+            }
+        }
+
+        // โชว์ LPN
+        function renderLPNMap() {
+            lpnLayer.clearLayers();
+            const lpnIconHtml = L.divIcon({
+                className: 'custom-div-icon',
+                html: `<div class="lpn-icon w-6 h-6"><i class="fa-solid fa-building"></i></div>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            lpnData.forEach(p => {
+                const marker = L.marker([p.lat, p.lng], { icon: lpnIconHtml });
+                marker.bindPopup(`
+                    <div class="p-2 font-prompt">
+                        <h3 class="font-bold text-blue-800 border-b border-blue-200 pb-1"><i class="fa-solid fa-building text-blue-500 mr-1"></i> โครงการ LPN</h3>
+                        <p class="text-sm mt-2 font-medium text-gray-700">${p.name}</p>
+                    </div>
+                `);
+                lpnLayer.addLayer(marker);
+            });
+            applyLayerToggles();
+        }
+
+        function updateLegend(maxSchoolDemand) {
+            if (legendControl) map.removeControl(legendControl);
+            
+            legendControl = L.control({position: 'bottomright'});
+            legendControl.onAdd = function (map) {
+                const div = L.DomUtil.create('div', 'info legend');
+                div.innerHTML = '<h4 class="font-bold mb-2 border-b pb-1 text-[#005a32]">ความต้องการ (ระดับโรงเรียน)</h4>';
+                
+                if (maxSchoolDemand === 0) {
+                    div.innerHTML += `<i style="background: #94a3b8"></i> ไม่มีข้อมูลความต้องการ<br>`;
+                    return div;
+                }
+
+                const high = Math.floor(maxSchoolDemand * 0.66);
+                const med = Math.floor(maxSchoolDemand * 0.33);
+
+                if (maxSchoolDemand < 3) {
+                    div.innerHTML += `<i style="background: #10b981"></i> มีความต้องการ (1 - ${maxSchoolDemand} คน)<br>`;
+                } else {
+                    div.innerHTML += `<i style="background: red"></i> สูง (${high} - ${maxSchoolDemand} คน)<br>`;
+                    div.innerHTML += `<i style="background: orange"></i> ปานกลาง (${med} - ${high-1} คน)<br>`;
+                    div.innerHTML += `<i style="background: #10b981"></i> ต่ำ (1 - ${med-1} คน)<br>`;
+                }
+                div.innerHTML += `<i style="background: #94a3b8"></i> ไม่มีข้อมูลความต้องการ<br>`;
+                return div;
+            };
+            legendControl.addTo(map);
+        }
+
+        function applyLayerToggles() {
+            const checks = {
+                Heatmap: { el: 'toggleHeatmap', layer: heatLayer },
+                Boundary: { el: 'toggleBoundary', layer: districtBoundaryLayer },
+                Markers: { el: 'toggleMarkers', layer: markersLayer },
+                SchoolLabels: { el: 'toggleSchoolLabels', layer: schoolLabelsLayer },
+                Labels: { el: 'toggleLabels', layer: labelsLayer },
+                LPN: { el: 'toggleLPN', layer: lpnLayer }
+            };
+
+            for (const key in checks) {
+                const isChecked = document.getElementById(checks[key].el).checked;
+                const layer = checks[key].layer;
+                // ตรวจสอบเพื่อเพิ่มลด Layer ถ้า layer มีค่า (ไม่ใช่ค่า null)
+                if(layer) {
+                    if (isChecked) map.addLayer(layer);
+                    else map.removeLayer(layer);
+                }
+            }
+        }
+
+        ['toggleHeatmap', 'toggleBoundary', 'toggleMarkers', 'toggleSchoolLabels', 'toggleLabels', 'toggleLPN'].forEach(id => {
+            document.getElementById(id).addEventListener('change', applyLayerToggles);
+        });
+
+        // --- 7. Table ---
+        const tableModal = document.getElementById('tableModal');
+        const tableBody = document.getElementById('tableBody');
+
+        document.getElementById('openTableBtn').addEventListener('click', () => tableModal.classList.remove('hidden'));
+        document.getElementById('closeTableBtn').addEventListener('click', () => tableModal.classList.add('hidden'));
+        tableModal.addEventListener('click', (e) => { if(e.target === tableModal) tableModal.classList.add('hidden'); });
+
+        function renderTable() {
+            let html = '';
+            
+            // เรียง: 1. กลุ่มเขต (ก-ฮ) -> 2. เขต (ก-ฮ)
+            const sortedData = [...filteredDataGlob].sort((a, b) => {
+                if (a.zone !== b.zone) return a.zone.localeCompare(b.zone, 'th');
+                return a.district.localeCompare(b.district, 'th');
+            });
+
+            if(sortedData.length === 0) {
+                html = `<tr><td colspan="5" class="px-5 py-4 text-center text-gray-400">ไม่มีข้อมูลตามเงื่อนไขที่เลือก</td></tr>`;
+            } else {
+                sortedData.forEach(row => {
+                    const demandStyle = row.housing_demand > 0 ? "text-red-600 font-bold" : "text-gray-400";
+                    html += `
+                    <tr class="hover:bg-blue-50 transition cursor-default">
+                        <td class="px-5 py-3 font-medium text-[#005a32] bg-green-50/50">${row.zone}</td>
+                        <td class="px-5 py-3">${row.district}</td>
+                        <td class="px-5 py-3 whitespace-nowrap text-gray-500">${row.id_sch}</td>
+                        <td class="px-5 py-3">${row.school_name}</td>
+                        <td class="px-5 py-3 text-center ${demandStyle}">${row.housing_demand}</td>
+                    </tr>`;
+                });
+            }
+            tableBody.innerHTML = html;
+        }
+
+        // --- 8. Init ---
+        window.onload = () => {
+            initMap();
+            loadDefaultData();
+        };
+
+    </script>
+</body>
+</html>
